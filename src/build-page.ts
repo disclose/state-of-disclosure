@@ -132,6 +132,7 @@ function escapeHtml(s: string): string {
 function resolveHref(escapedUrl: string, repoBlobBase?: string, repoDir?: string): string | null {
   const u = escapedUrl.trim().replace(/^&lt;/, '').replace(/&gt;$/, '').trim();
   if (!u) return null;
+  if (/^https?:\/\/(www\.)?example\.(com|org|net)(\/|$)/i.test(u)) return null; // placeholder, not a source
   if (/^(https?:\/\/|mailto:)/i.test(u) || u.startsWith('#')) return u.replace(/"/g, '&quot;');
   if (/^www\./i.test(u)) return 'https://' + u.replace(/"/g, '&quot;');
   if (/^[a-z][a-z0-9+.-]*:/i.test(u)) return null; // unknown scheme: render as text
@@ -241,11 +242,12 @@ function parsePlatforms(): PlatformRow[] {
   const raw = readFileSync(PLATFORMS_README, 'utf-8');
   const lines = raw.split('\n').filter(l => l.startsWith('|'));
   if (lines.length < 3) return [];
-  const dataLines = lines.slice(2); // skip header + separator
+  // The README carries one table per category, each with its own header and separator row.
   const rows: PlatformRow[] = [];
-  for (const line of dataLines) {
+  for (const line of lines) {
     const cells = line.replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
     if (cells.length < 3 || !cells[0]) continue;
+    if (/^:?-{2,}:?$/.test(cells[0]) || cells[0].toLowerCase() === 'platform name') continue;
     const [name, urlCell, region, twitter, program_types, has_leaderboard, leaderboard_url, programs_url] = cells;
     const urlMatch = urlCell?.match(/\(([^)]+)\)/);
     rows.push({
@@ -361,7 +363,7 @@ async function main(): Promise<void> {
     platforms,
   });
 
-  await Bun.write(OUT_PATH, html);
+  await Bun.write(OUT_PATH, html.replace(/\s*\u2014\s*/g, ' - '));
   const stat = await Bun.file(OUT_PATH).size;
   console.log(`\nWrote ${OUT_PATH} (${(stat / 1024 / 1024).toFixed(2)} MB, ${total.toLocaleString()} orgs, ${totalEnriched.toLocaleString()} enriched)`);
 }
@@ -378,7 +380,9 @@ function renderPage(args: {
   platforms: PlatformRow[];
 }): string {
   const { snapshot, bubbles, counts, summary, totalEnriched, total, threats, pendingThreats, platforms } = args;
-  const fetchedDate = snapshot.fetchedAt.slice(0, 10);
+  const longDate = (d: Date) => d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+  const fetchedDate = longDate(new Date(snapshot.fetchedAt));
+  const builtDate = longDate(new Date());
   const directoryBase = snapshot.directoryBase;
 
   const palettes = JSON.stringify(LEVEL_PALETTE);
@@ -386,14 +390,14 @@ function renderPage(args: {
 
   const summaryRows = summary.map(s => {
     const palette = LEVEL_PALETTE[s.level];
-    const attestedPct = s.total > 0 ? ((s.attested / s.total) * 100).toFixed(0) : '—';
+    const attestedPct = s.total > 0 ? ((s.attested / s.total) * 100).toFixed(0) : 'n/a';
     const top = s.topMissing.length
       ? s.topMissing.map(m => `<li><span class="bar"><span style="width:${(m.count / s.total * 100).toFixed(0)}%; background:${palette.text}"></span></span><span class="name">${escapeHtml(m.name)}</span> <span class="num">${m.count} / ${s.total}</span></li>`).join('')
       : '<li class="muted">Detail data still loading…</li>';
     return `
     <div class="insight" style="border-color:${palette.border}; background:${palette.bg}">
       <h3 style="color:${palette.text}">L${s.level} · ${escapeHtml(palette.name)}</h3>
-      <div class="meta">${counts[s.level]?.toLocaleString() ?? 0} orgs · ${s.total.toLocaleString()} with detail · ${attestedPct === '—' ? '—' : `${attestedPct}% attested`}</div>
+      <div class="meta">${counts[s.level]?.toLocaleString() ?? 0} orgs · ${s.total.toLocaleString()} with detail · ${attestedPct === 'n/a' ? 'n/a' : `${attestedPct}% attested`}</div>
       <div class="muted small">Most-common gaps:</div>
       <ul class="gaps">${top}</ul>
     </div>`;
@@ -500,7 +504,7 @@ function renderPage(args: {
         <span class="tl-legend"><span class="tl-swatch tl-pending-sw"></span> Pending research (${pendingThreats.length})</span>
         <span class="tl-hint muted small">Hover for details · click to jump to the entry</span>
       </figcaption>
-      <svg viewBox="0 0 ${W} ${H}" width="100%" preserveAspectRatio="xMidYMid meet" role="img">
+      <svg viewBox="0 0 ${W} ${H}" width="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Timeline of confirmed and pending legal threats against security researchers, by year">
         ${axis}
         ${bubbles}
       </svg>
@@ -580,14 +584,14 @@ function renderPage(args: {
 <meta charset="utf-8">
 <title>The State of Vulnerability Disclosure · disclose.io</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="A living snapshot of ${total.toLocaleString()} organisations indexed by directory.disclose.io, mapped against the disclose.io maturity model. Plus the canonical archive of legal threats against researchers, and the registry of bug bounty &amp; VDP platforms.">
+<meta name="description" content="A living snapshot of ${total.toLocaleString()} organizations indexed by directory.disclose.io, mapped against the disclose.io maturity model. Plus the canonical archive of legal threats against researchers, and the registry of bug bounty &amp; VDP platforms.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="The State of Vulnerability Disclosure">
-<meta property="og:description" content="${total.toLocaleString()} organisations · ${threats.length} confirmed threats · ${platforms.length} platforms · the disclose.io ecosystem at a glance.">
+<meta property="og:description" content="${total.toLocaleString()} organizations · ${threats.length} confirmed threats · ${platforms.length} platforms · the disclose.io ecosystem at a glance.">
 <meta property="og:site_name" content="disclose.io">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="The State of Vulnerability Disclosure">
-<meta name="twitter:description" content="${total.toLocaleString()} programs · ${counts[5]?.toLocaleString() ?? 0} at Level 5 · ${threats.length} confirmed threats · the maturity-model pyramid for the entire disclose.io directory.">
+<meta name="twitter:description" content="${total.toLocaleString()} organizations · ${counts[5]?.toLocaleString() ?? 0} at Level 5 · ${threats.length} confirmed threats · the maturity-model pyramid for the entire disclose.io directory.">
 <meta name="twitter:site" content="@disclose_io">
 <link rel="canonical" href="https://state.disclose.io/">
 <meta property="og:url" content="https://state.disclose.io/">
@@ -703,6 +707,8 @@ function renderPage(args: {
   #panel ul.crit li { display: flex; justify-content: space-between; padding: 3px 0; }
   #panel ul.crit li::before { content: "✗"; color: #dc2626; margin-right: 6px; font-weight: 700; }
   #panel ul.crit li.met::before { content: "✓"; color: #059669; }
+  #panel ul.crit li.sum::before { content: none; }
+  #panel ul.crit li.sum { font-weight: 600; }
   #panel .links { margin-top: 12px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 
   /* Page footer */
@@ -903,9 +909,9 @@ function renderPage(args: {
 </head>
 <body>
 <header class="hero">
-  <div class="eyebrow">disclose.io · A living index · ${escapeHtml(fetchedDate)}</div>
+  <div class="eyebrow">disclose.io · A living index · directory snapshot ${escapeHtml(fetchedDate)}</div>
   <h1>The State of Vulnerability Disclosure</h1>
-  <p class="lede">A snapshot of <strong>${total.toLocaleString()}</strong> organisations indexed by <a href="${directoryBase}">directory.disclose.io</a>, mapped against the disclose.io maturity model. Each dot below is one organisation. Click for details; filter to find specific programs.</p>
+  <p class="lede">A snapshot of <strong>${total.toLocaleString()}</strong> organizations indexed by <a href="${directoryBase}">directory.disclose.io</a>, mapped against the disclose.io maturity model. Each dot below is one organization. Click for details; filter to find specific programs.</p>
   <div class="stats">
     <div class="stat"><div class="num">${counts[5]?.toLocaleString() ?? 0}</div><div class="lbl">Level 5 · Full + CVD</div></div>
     <div class="stat"><div class="num">${counts[4]?.toLocaleString() ?? 0}</div><div class="lbl">Level 4 · Full Safe Harbor</div></div>
@@ -934,7 +940,7 @@ function renderPage(args: {
 <div class="pyramid-section">
   <div class="pyramid" id="pyramid">
     ${sections}
-    <p class="pyramid-caption">Each dot is one organisation. Hover for name &amp; score; click for full criteria, contacts, and links. Sized by tier — narrower upper tiers reflect rarity, not screen real estate.</p>
+    <p class="pyramid-caption">Each dot is one organization. Hover for name &amp; score; click for full criteria, contacts, and links. Sized by tier: narrower upper tiers reflect rarity, not screen real estate.</p>
   </div>
 </div>
 
@@ -943,8 +949,8 @@ function renderPage(args: {
     <div class="demo-text">
       <div class="eyebrow">See it in action</div>
       <h2>From blank page to defensible policy in under a minute</h2>
-      <p class="lede" style="text-align:left;margin:0 0 20px;">policymaker.disclose.io walks any org through four short steps — name &amp; contact → CVD timeline → policy URL → download. The output is legally-reviewed boilerplate you can hand to counsel and ship.</p>
-      <p class="lede" style="text-align:left;margin:0 0 20px;color:#475569;">It's free, open-source, available in 12 languages, and fully customizable. The hard work — drafting safe-harbor language that holds up, mapping CVD timelines, the security.txt format — is already done.</p>
+      <p class="lede" style="text-align:left;margin:0 0 20px;">policymaker.disclose.io walks any org through four short steps: name &amp; contact → CVD timeline → policy URL → download. The output is legally-reviewed boilerplate you can hand to counsel and ship.</p>
+      <p class="lede" style="text-align:left;margin:0 0 20px;color:#475569;">It's free, open-source, available in 12 languages, and fully customizable. The hard work (drafting safe-harbor language that holds up, mapping CVD timelines, the security.txt format) is already done.</p>
       <div class="demo-actions">
         <a class="btn primary" href="https://policymaker.disclose.io/" target="_blank" rel="noopener" data-track="demo-cta-primary">Build your policy →</a>
         <a class="btn ghost" href="https://github.com/disclose/policymaker" target="_blank" rel="noopener" data-track="demo-cta-source">View source</a>
@@ -969,7 +975,7 @@ function renderPage(args: {
     <div class="audience-grid">
       <a class="audience-card researchers" href="https://lookup.disclose.io/" target="_blank" rel="noopener">
         <div class="audience-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4.05-4.05"/></svg>
+          <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4.05-4.05"/></svg>
         </div>
         <div class="audience-tag">Researchers &amp; finders</div>
         <h3>Find the right person for any asset</h3>
@@ -978,20 +984,20 @@ function renderPage(args: {
       </a>
       <a class="audience-card vendors" href="https://policymaker.disclose.io/" target="_blank" rel="noopener">
         <div class="audience-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="15" y2="17"/></svg>
+          <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="15" y2="17"/></svg>
         </div>
         <div class="audience-tag">Vendors &amp; defenders</div>
         <h3>Draft a defensible policy in minutes</h3>
-        <p><strong>${(counts[2] / total * 100).toFixed(0)}%</strong> of orgs in the directory are still at Basic VDP — no safe harbor, no CVD timeline. policymaker.disclose.io generates a Level 4/5 policy you can review with legal and ship.</p>
+        <p><strong>${(counts[2] / total * 100).toFixed(0)}%</strong> of orgs in the directory are still at Basic VDP: no safe harbor, no CVD timeline. policymaker.disclose.io generates a Level 4/5 policy you can review with legal and ship.</p>
         <div class="audience-cta">Open policymaker →</div>
       </a>
       <a class="audience-card operators" href="https://directory.disclose.io/" target="_blank" rel="noopener">
         <div class="audience-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 7l8 5 8-5-8-5z"/><path d="M4 12l8 5 8-5"/><path d="M4 17l8 5 8-5"/></svg>
+          <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 7l8 5 8-5-8-5z"/><path d="M4 12l8 5 8-5"/><path d="M4 17l8 5 8-5"/></svg>
         </div>
         <div class="audience-tag">Already running a program?</div>
         <h3>Get attested. Climb the ladder.</h3>
-        <p>Only <strong>${counts[5]?.toLocaleString() ?? 0}</strong> orgs are at Level 5 — full safe harbor + a CVD timeline. Sign in, attest your program, and show researchers it's safe to test.</p>
+        <p>Only <strong>${counts[5]?.toLocaleString() ?? 0}</strong> orgs are at Level 5: full safe harbor + a CVD timeline. Sign in, attest your program, and show researchers it's safe to test.</p>
         <div class="audience-cta">Visit the directory →</div>
       </a>
     </div>
@@ -1030,7 +1036,7 @@ function renderPage(args: {
     </table>
   </div>
 
-  <h3 style="margin: 28px 0 4px; font-size: 16px; color: var(--ink);">Pending — submitted, awaiting research</h3>
+  <h3 style="margin: 28px 0 4px; font-size: 16px; color: var(--ink);">Pending: submitted, awaiting research</h3>
   <p class="lede" style="margin-bottom: 12px;">Open issues on the <a href="https://github.com/disclose/research-threats/issues" target="_blank" rel="noopener">research-threats repo</a> that are queued for confirmation and addition to the archive above.</p>
   <div class="pending-grid">
     ${pendingCards || '<p class="muted small">No pending issues.</p>'}
@@ -1038,7 +1044,7 @@ function renderPage(args: {
 
   <div class="contrib-callout" data-track="threats-contrib">
     <div class="contrib-icon" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><path d="M12 3v18"/><path d="M5 8h14"/><path d="m5 8-3 8h6z"/><path d="m19 8 3 8h-6z"/><path d="M2 16a3 3 0 0 0 6 0"/><path d="M16 16a3 3 0 0 0 6 0"/></svg>
+      <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><path d="M12 3v18"/><path d="M5 8h14"/><path d="m5 8-3 8h6z"/><path d="m19 8 3 8h-6z"/><path d="M2 16a3 3 0 0 0 6 0"/><path d="M16 16a3 3 0 0 0 6 0"/></svg>
     </div>
     <div>
       <div class="contrib-eyebrow">Open source · contributors and maintainers wanted</div>
@@ -1063,7 +1069,7 @@ function renderPage(args: {
       <div class="srldf-body">
         <div class="srldf-eyebrow">If you've been threatened</div>
         <h2>Security researchers don't have to face it alone.</h2>
-        <p class="srldf-lede">The <strong>Security Research Legal Defense Fund</strong> is a 501(c)(3) nonprofit that funds legal representation for good-faith security researchers facing legal action — the same kind of threats archived above.</p>
+        <p class="srldf-lede">The <strong>Security Research Legal Defense Fund</strong> is a 501(c)(3) nonprofit that funds legal representation for good-faith security researchers facing legal action, the same kind of threats archived above.</p>
         <p class="srldf-sub">If you, or someone you know, is being threatened for good-faith research and vulnerability disclosure, the Defense Fund can help with legal counsel and emergency funding.</p>
         <div class="srldf-actions">
           <a class="btn primary" href="https://srldf.org/" target="_blank" rel="noopener" data-track="srldf-visit">Visit srldf.org →</a>
@@ -1080,7 +1086,7 @@ function renderPage(args: {
   <header>
     <div class="eyebrow">Where programs live</div>
     <h2>Bug bounty &amp; VDP platforms</h2>
-    <p class="lede">A community-curated index of crowdsourced security platforms — bug bounty, VDP, and triage services. Source: <a href="https://github.com/disclose/bug-bounty-platforms" target="_blank" rel="noopener">disclose/bug-bounty-platforms</a>.</p>
+    <p class="lede">A community-curated index of crowdsourced security platforms: bug bounty, VDP, and triage services. Source: <a href="https://github.com/disclose/bug-bounty-platforms" target="_blank" rel="noopener">disclose/bug-bounty-platforms</a>.</p>
     <div class="doc-stats">
       <div class="doc-stat"><strong>${platforms.length}</strong> platforms</div>
       ${topRegions.map(([r, n]) => `<div class="doc-stat">${escapeHtml(r)} · <strong>${n}</strong></div>`).join('')}
@@ -1093,12 +1099,12 @@ function renderPage(args: {
 
   <div class="contrib-callout" data-track="platforms-contrib">
     <div class="contrib-icon" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><path d="M12 20a8 8 0 1 0-8-8"/><path d="M12 2v4"/><path d="M12 20v2"/><path d="m17 17 3 3"/><path d="M2 12h4"/><circle cx="12" cy="12" r="2"/></svg>
+      <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><path d="M12 20a8 8 0 1 0-8-8"/><path d="M12 2v4"/><path d="M12 20v2"/><path d="m17 17 3 3"/><path d="M2 12h4"/><circle cx="12" cy="12" r="2"/></svg>
     </div>
     <div>
       <div class="contrib-eyebrow">Open source · contributors wanted</div>
       <h4>Run a platform, or know one we missed?</h4>
-      <p>Platforms come and go fast. Help keep this list current — broken links, new launches, regional platforms we don't know about, anything.</p>
+      <p>Platforms come and go fast. Help keep this list current: broken links, new launches, regional platforms we don't know about, anything.</p>
       <div class="contrib-actions">
         <a class="btn primary" href="https://github.com/disclose/bug-bounty-platforms/edit/main/README.md" target="_blank" rel="noopener">Add or correct a platform →</a>
         <a class="btn ghost" href="https://github.com/disclose/bug-bounty-platforms/issues/new" target="_blank" rel="noopener">Open an issue →</a>
@@ -1112,7 +1118,7 @@ function renderPage(args: {
   <div class="ecosystem-inner">
     <div class="eyebrow">The disclose.io stack</div>
     <h2>Tools that make this work in practice</h2>
-    <p class="lede-center">A complete chain — from drafting a policy, to publishing it, to receiving reports safely, to coordinating disclosure.</p>
+    <p class="lede-center">A complete chain, from drafting a policy, to publishing it, to receiving reports safely, to coordinating disclosure.</p>
     <div class="eco-grid">
       <a class="eco-card" href="https://policymaker.disclose.io/" target="_blank" rel="noopener" data-track="eco-policymaker">
         <div class="eco-step">Draft</div>
@@ -1129,7 +1135,7 @@ function renderPage(args: {
       <a class="eco-card" href="https://lookup.disclose.io/" target="_blank" rel="noopener" data-track="eco-lookup">
         <div class="eco-step">Find the contact</div>
         <h3>lookup.disclose.io</h3>
-        <p>For researchers: enter a domain, IP, or company name and get the right contact, policy URL, and safe-harbor status — without guessing or googling.</p>
+        <p>For researchers: enter a domain, IP, or company name and get the right contact, policy URL, and safe-harbor status, without guessing or googling.</p>
         <div class="eco-cta">Try a lookup →</div>
       </a>
       <a class="eco-card" href="https://vault.disclose.io/" target="_blank" rel="noopener" data-track="eco-vault">
@@ -1147,7 +1153,7 @@ function renderPage(args: {
       <a class="eco-card" href="https://blog.disclose.io/" target="_blank" rel="noopener" data-track="eco-blog">
         <div class="eco-step">Stay current</div>
         <h3>blog.disclose.io</h3>
-        <p>Weekly Policy Pulse — what changed in legislation, frameworks, and high-profile disclosure events. Plus deep-dives from the disclose.io team.</p>
+        <p>Weekly Policy Pulse: what changed in legislation, frameworks, and high-profile disclosure events. Plus deep-dives from the disclose.io team.</p>
         <div class="eco-cta">Read the blog →</div>
       </a>
     </div>
@@ -1160,7 +1166,7 @@ function renderPage(args: {
 </aside>
 
 <button id="to-top" aria-label="Back to top" title="Back to top">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 15l-6-6-6 6"/></svg>
+  <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 15l-6-6-6 6"/></svg>
 </button>
 
 <footer class="page-footer">
@@ -1177,12 +1183,12 @@ function renderPage(args: {
     <details class="about-snapshot">
       <summary>About this snapshot</summary>
       <div class="about-body">
-        <p>This page captures the state of <a href="${directoryBase}">directory.disclose.io</a> at a point in time. Each organisation's maturity level (1–5) is read from the directory's badge. Level 0 (no findable contact) is excluded by definition, since those orgs aren't in the directory. Levels 3–5 are enriched with full criteria detail (Core 0–9, Bonus 0–3) by visiting each org's detail page. Organisations the directory assessed without a published policy show a signals summary there instead of a criteria checklist, so their cards carry a level and score but no checklist. Threats data is parsed from the canonical <code>disclose/research-threats</code> README; pending entries are open issues on the same repo. Platforms are parsed from <code>disclose/bug-bounty-platforms</code>.</p>
+        <p>This page captures the state of <a href="${directoryBase}">directory.disclose.io</a> at a point in time. Each organization's maturity level (1–5) is read from the directory's badge. Level 0 (no findable contact) is excluded by definition, since those orgs aren't in the directory. Levels 3–5 are enriched with full criteria detail (Core 0–9, Bonus 0–3) by visiting each org's detail page. Organizations the directory assessed without a published policy show a signals summary there instead of a criteria checklist, so their cards carry a level and score but no checklist. Threats data is parsed from the canonical <code>disclose/research-threats</code> README; pending entries are open issues on the same repo. Platforms are parsed from <code>disclose/bug-bounty-platforms</code>.</p>
         <p>The snapshot is regenerated on demand. Numbers will drift slightly between runs as orgs are added, attest, or improve their score.</p>
       </div>
     </details>
     <div class="footer-meta">
-      <p>Snapshot taken ${escapeHtml(snapshot.fetchedAt)} · ${total.toLocaleString()} programs from <a href="${directoryBase}">${directoryBase}</a></p>
+      <p>Directory snapshot taken ${escapeHtml(fetchedDate)} · ${total.toLocaleString()} organizations from <a href="${directoryBase}">directory.disclose.io</a> · threats and platforms read ${escapeHtml(builtDate)}</p>
       <p>Source data: <a href="https://github.com/disclose/research-threats" target="_blank" rel="noopener">research-threats</a> · <a href="https://github.com/disclose/bug-bounty-platforms" target="_blank" rel="noopener">bug-bounty-platforms</a> · <a href="https://disclose.io/docs/diostatus/" target="_blank" rel="noopener">diostatus model</a></p>
       <p class="footer-stamp"><code>${escapeHtml(snapshotPathFooter())}</code></p>
     </div>
@@ -1276,7 +1282,7 @@ function renderPage(args: {
       const el = document.createElement('span');
       el.className = 'bubble' + (o.a === 1 ? ' attested' : (o.c !== undefined ? ' unattested' : ''));
       el.dataset.slug = o.s;
-      el.title = o.n + (o.p != null ? ' · ' + o.p + '%' : '');
+      el.title = o.n + (o.p != null ? ' · ' + o.p + ' / 120' : '');
       frag.appendChild(el);
     }
     container.appendChild(frag);
@@ -1299,10 +1305,10 @@ function renderPage(args: {
     if (o.c !== undefined && o.m) {
       // Compose all known criteria from met (inferred = total - missing) and missing list.
       // We didn't ship the met-criteria names individually, so display only missing for compactness.
-      criteriaLines.push('<li>' + (o.c) + ' / ' + (o.C) + ' core criteria met</li>');
-      if (o.B != null) criteriaLines.push('<li>' + (o.b) + ' / ' + (o.B) + ' bonus criteria met</li>');
+      criteriaLines.push('<li class="sum">' + (o.c) + ' / ' + (o.C) + ' core criteria met</li>');
+      if (o.B != null) criteriaLines.push('<li class="sum">' + (o.b) + ' / ' + (o.B) + ' bonus criteria met</li>');
       if (o.m && o.m.length) {
-        criteriaLines.push('<li class="muted small" style="padding-top:6px;list-style:none;">Missing:</li>');
+        criteriaLines.push('<li class="sum muted small" style="padding-top:6px;list-style:none;font-weight:400;">Missing:</li>');
         for (const m of o.m) {
           criteriaLines.push('<li>' + escapeHtml(m) + '</li>');
         }
@@ -1318,7 +1324,7 @@ function renderPage(args: {
     panelBody.innerHTML =
       '<h3>' + escapeHtml(o.n) + '</h3>' +
       '<span class="badge" style="background:' + p.bg + '; color:' + p.text + '; border:1px solid ' + p.border + '">L' + o.l + ' · ' + escapeHtml(p.name) + '</span>' +
-      (o.p != null ? '<div class="row"><span class="k">Maturity score</span><span class="v">' + o.p + '%</span></div>' : '') +
+      (o.p != null ? '<div class="row"><span class="k">Maturity score</span><span class="v">' + o.p + ' / 120</span></div>' : '') +
       (o.a !== undefined ? '<div class="row"><span class="k">Attested by org</span><span class="v">' + (o.a === 1 ? 'Yes' : 'No') + '</span></div>' : '') +
       (criteriaLines.length ? '<ul class="crit">' + criteriaLines.join('') + '</ul>' : '<div class="muted small" style="margin-top:8px">Detail data not yet collected for this tier.</div>') +
       '<div class="links">' + links.join('') + '</div>';
