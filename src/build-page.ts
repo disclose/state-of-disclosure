@@ -904,6 +904,10 @@ function renderPage(args: {
     .band { width: 100% !important; }
     header.hero h1 { font-size: 30px; }
     #panel { right: 8px; left: 8px; width: auto; }
+    .threats-table { font-size: 12px; }
+    .threats-table .t-year, .threats-table .t-entity, .threats-table .t-researcher, .threats-table .t-more { width: auto; }
+    .threats-table thead th, .threats-table tbody td { padding: 8px 6px; overflow-wrap: anywhere; }
+    .threats-table .t-more button { padding: 3px 6px; white-space: nowrap; }
   }
 </style>
 </head>
