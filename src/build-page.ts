@@ -936,7 +936,7 @@ function renderPage(args: {
   </nav>
   <div class="contrib-strip" data-track="top-100-callout">
     <span class="contrib-strip-eyebrow">New</span>
-    <span class="contrib-strip-prose">The safe-harbor scoreboard for the world's biggest companies</span>
+    <span class="contrib-strip-prose">The safe-harbor scoreboard for the world's biggest companies, now with all 102 US federal civilian agencies</span>
     <span class="contrib-strip-actions">
       <a href="/top-100/" data-track="top-100-link">Explore the Top 100 <span class="strip-arrow">→</span></a>
     </span>
