@@ -906,7 +906,10 @@ function renderPage(args: {
     #panel { right: 8px; left: 8px; width: auto; }
     .threats-table { font-size: 12px; }
     .threats-table .t-year, .threats-table .t-entity, .threats-table .t-researcher, .threats-table .t-more { width: auto; }
-    .threats-table thead th, .threats-table tbody td { padding: 8px 6px; overflow-wrap: anywhere; }
+    .threats-table thead th, .threats-table tbody td { padding: 8px 6px; }
+    .threats-table tbody td { overflow-wrap: anywhere; }
+    .threats-table thead th { font-size: 10px; letter-spacing: 0; white-space: nowrap; }
+    .threats-table .t-year { white-space: nowrap; }
     .threats-table .t-more button { padding: 3px 6px; white-space: nowrap; }
   }
 </style>
