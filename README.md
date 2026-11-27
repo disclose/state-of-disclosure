@@ -164,7 +164,9 @@ ffmpeg -y -i output/policymaker-demo.mp4 -ss 12 -frames:v 1 output/policymaker-d
 
 ## Analytics
 
-GA4 measurement ID `G-NJQTCTSYCM` (the same property as the rest of disclose.io), with cross-domain linker covering `disclose.io`, `directory.disclose.io`, `policymaker.disclose.io`, `lookup.disclose.io`, `community.disclose.io`, `blog.disclose.io`, and `vault.disclose.io`. Skipped on `file://` and `*.local` hosts.
+GA4 measurement ID `G-NJQTCTSYCM` (the same property as the rest of disclose.io), with cross-domain linker covering `disclose.io`, `directory.disclose.io`, `policymaker.disclose.io`, `lookup.disclose.io`, `community.disclose.io`, `blog.disclose.io`, and `vault.disclose.io`. Skipped on `file://`, `localhost`, `*.local`, `*.pages.dev` and `*.netlify.app` hosts.
+
+The scoreboard at `/top-100/` carries the same measurement ID and linker list (since 2026-11-27); its tag is built in the scoreboard's own repo and sends page views only, none of the custom events below. In reports, filter `hostName = state.disclose.io` and split by `pagePath`.
 
 Custom events:
 - `audience_cta_click`, `ecosystem_card_click`, `contributor_cta_click`, `contrib_strip_click`
