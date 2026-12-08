@@ -39,7 +39,7 @@ hero callout on the pyramid). Older unlisted staging: `state-disclosure-20260429
 | Pyramid | Every directory org (28,112 as of 2026-11-04) as bubbles, stacked into the 5 maturity levels — click for criteria, contacts, links |
 | Demo | A 36-second no-narration walkthrough of `policymaker.disclose.io` with a "build your policy" CTA |
 | Three roles | Audience-targeted CTAs for researchers, vendors, and operators |
-| Threats | Bubble-vs-timeline visualization of the ~91 confirmed legal threats against researchers, with grey rings for the ~19 pending submissions; the table below expands inline |
+| Threats | Bubble-vs-timeline visualization of the 75 confirmed legal threats against researchers, with grey rings for the ~19 pending submissions; the table below expands inline |
 | SRLDF | Bridge band pointing affected researchers to the Security Research Legal Defense Fund |
 | Platforms | All ~85 bug bounty / VDP platforms as cards, sorted alphabetically |
 | Ecosystem | The full disclose.io stack — policymaker, directory, lookup, vault, community, blog |
