@@ -182,7 +182,16 @@ function parseThreats(): ThreatRow[] {
   const lines = raw.split('\n');
   const startIdx = lines.findIndex(l => l.startsWith('### Confirmed Threats'));
   if (startIdx === -1) return [];
-  const tableLines = lines.slice(startIdx + 1).filter(l => l.startsWith('|'));
+  // The README keeps four tables under this one heading: confirmed threats, then
+  // unconfirmed incidents, related incidents that crossed the line, and cancelled
+  // talks. Only the first table is "confirmed", so stop at the first line that
+  // ends it. Taking every table row to the end of the file counted all four.
+  const after = lines.slice(startIdx + 1);
+  const first = after.findIndex(l => l.startsWith('|'));
+  if (first === -1) return [];
+  let end = first;
+  while (end < after.length && after[end].startsWith('|')) end++;
+  const tableLines = after.slice(first, end);
   // First two lines are header + separator
   const dataLines = tableLines.slice(2);
   const rows: ThreatRow[] = [];
@@ -192,7 +201,9 @@ function parseThreats(): ThreatRow[] {
     const cells = trimmed.split('|').map(c => c.trim());
     if (cells.length < 5) continue;
     const [date, entity, researcher, topic, status] = cells;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+    // Two confirmed rows carry a known year with an unknown month and day ("2007-??-??").
+    // The page only uses the year, so keep them: the count then matches disclose.io/threats.
+    if (!/^\d{4}-(\d{2}|\?\?)-(\d{2}|\?\?)$/.test(date)) continue;
     rows.push({
       date,
       entity_html: mdCellToHtml(entity, THREATS_BLOB_BASE, dirname(THREATS_README)),
